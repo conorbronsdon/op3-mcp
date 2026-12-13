@@ -19,7 +19,7 @@ Podcast analytics for AI agents through OP3: downloads over time, listener geogr
 
 An MCP server for [OP3](https://op3.dev), the Open Podcast Prefix Project. It gives AI assistants podcast analytics that most hosting APIs do not expose: downloads over time, listener geography, the apps people listen in, and per-episode breakdowns.
 
-**Read-only by design.** OP3 is an analytics service. This server only reads data. It cannot change anything, so it is safe to give an agent.
+**Read-only by design.** OP3 is an analytics service. This server only reads data. It cannot change anything in OP3, so it is safe to give an agent. (The opt-in agent feedback below writes only a local log on your machine.)
 
 **Why this exists.** Most podcast hosts expose almost nothing through their API. Transistor's API, for example, returns download counts and not much else: no geography, no app share, no per-episode recency curve. OP3 has all of that, because it logs each download at the redirect. This server puts that data in front of an agent.
 
@@ -112,7 +112,7 @@ Ask your assistant: "Look up my show on OP3" with your feed URL, then "How many 
 
 ## Agent feedback (opt-in)
 
-Set `OP3_AGENT_FEEDBACK=1` to let the agents using this server report what's broken. It adds a `send_feedback` tool and an optional `intent` field on every tool, and keeps a local call log (tool, intent, outcome, duration; never arguments or results). Everything stays in `~/.op3-mcp/feedback/` on your machine; nothing is sent to OP3 or anywhere else. Off by default, the tool list is unchanged. See [docs/agent-feedback.md](docs/agent-feedback.md).
+Set `OP3_AGENT_FEEDBACK=1` to let the agents using this server report what's broken. It adds a `send_feedback` tool and an optional `intent` field on every other tool, and keeps a local call log for those other tools (tool, intent, outcome, duration; never arguments or results). `send_feedback` writes only its report to the feedback file. An agent-written intent or report can still contain user content, so review the files before sharing them. Everything stays in `~/.op3-mcp/feedback/` on your machine; nothing is sent to OP3 or anywhere else. Off by default; when off, the tool list is unchanged. See [docs/agent-feedback.md](docs/agent-feedback.md).
 
 ## Adding the OP3 prefix (if you are not on OP3 yet)
 

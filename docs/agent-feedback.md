@@ -19,13 +19,16 @@ When enabled:
   `friction`). The description asks for placeholders instead of names, IDs or
   feed URLs, and says not to retry a failed report. The tool returns only
   `recorded: true` or an error.
-- **Every tool gains an optional `intent`.** It's a phrase of at most 200
+- **Every tool except `send_feedback` gains an optional `intent`.** It's a phrase of at most 200
   characters naming the goal of the call. An empty value is ignored and a
   longer one is truncated, so it can never fail the call. The server removes
   it before the tool runs, so it never changes behaviour or an OP3 request.
-- **Each call appends one line to a call log:** tool name, intent if given,
-  outcome (`ok`, `tool_error` or `error`) and duration. Other arguments and
-  results are never logged.
+- **Each call to a tool other than `send_feedback` appends one line to a
+  call log:** tool name, intent if given, outcome (`ok`, `tool_error` or
+  `error`) and duration. Other arguments and results are never logged.
+  `send_feedback` writes only its report to the feedback file and gets no
+  call-log line. A call rejected before any tool runs (an unknown tool name
+  or invalid arguments) is not logged either.
 
 Every other tool stays read-only. `send_feedback` is the one tool that writes,
 and it writes only to the local log below, so its annotations say
@@ -41,7 +44,7 @@ the files directly. Both live in `~/.op3-mcp/feedback/` (on Windows,
 `%USERPROFILE%\.op3-mcp\feedback\`), one JSON object per line:
 
 - `feedback.jsonl`: the `send_feedback` reports.
-- `calls.jsonl`: the tool calls, with intent and outcome.
+- `calls.jsonl`: the tool calls (except `send_feedback`), with intent and outcome.
 
 ```sh
 tail -n 50 ~/.op3-mcp/feedback/feedback.jsonl
@@ -50,7 +53,7 @@ tail -n 50 ~/.op3-mcp/feedback/calls.jsonl
 
 A line cut short by a crash is not valid JSON; skip it. On macOS and Linux
 the directory is created 0700 and the files 0600, and the server refuses to
-write through a symlink or into a directory others can read. On Windows they
+write through a symlink or to a directory or file that other users can access. On Windows they
 inherit the folder's access rules. Each file stops growing at about 5 MiB (a
 concurrent append can overshoot by a line); once full, `send_feedback`
 returns an error and the call log stops. Delete the folder to reset.
