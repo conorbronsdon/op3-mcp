@@ -110,6 +110,10 @@ Add to your `claude_desktop_config.json`:
 
 Ask your assistant: "Look up my show on OP3" with your feed URL, then "How many downloads did it get last month?"
 
+## Agent feedback (opt-in)
+
+Set `OP3_AGENT_FEEDBACK=1` to let the agents using this server report what's broken. It adds a `send_feedback` tool and an optional `intent` field on every tool, and keeps a local call log (tool, intent, outcome, duration; never arguments or results). Everything stays in `~/.op3-mcp/feedback/` on your machine; nothing is sent to OP3 or anywhere else. Off by default, the tool list is unchanged. See [docs/agent-feedback.md](docs/agent-feedback.md).
+
 ## Adding the OP3 prefix (if you are not on OP3 yet)
 
 OP3 only has data once downloads route through its prefix. To start:
@@ -162,7 +166,7 @@ Tests mock `fetch` and make no network calls.
 
 ## Contributing
 
-Issues and pull requests are welcome. If an OP3 endpoint changes shape, or there is an aggregate query worth wrapping as a tool, open an issue describing what you want and the OP3 endpoint it maps to. Keep the read-only contract: this server reports analytics, it does not change anything.
+Issues and pull requests are welcome. If an OP3 endpoint changes shape, or there is an aggregate query worth wrapping as a tool, open an issue describing what you want and the OP3 endpoint it maps to. Keep the read-only contract: this server reports analytics, it does not change anything. (The opt-in `send_feedback` tool writes only to a local log on your machine.)
 
 ## About
 
