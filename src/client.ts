@@ -13,7 +13,7 @@ import type {
 } from "./types.js";
 
 const BASE_URL = "https://op3.dev/api/1";
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 
 /**
  * Path segment for GET /shows/{id}. OP3 routes a feed URL only as urlsafe

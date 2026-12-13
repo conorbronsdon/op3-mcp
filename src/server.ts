@@ -15,7 +15,7 @@ export interface CreateServerOptions {
 export function createServer(client: OP3Client, options: CreateServerOptions = {}): McpServer {
   const server = new McpServer({
     name: "op3-mcp",
-    version: "0.2.0",
+    version: "0.3.0",
   });
 
   // Before any registration, so every tool gains `intent` when agent feedback is on.
