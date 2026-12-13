@@ -141,8 +141,13 @@ export function enableAgentFeedback(server: McpServer, log: FeedbackLog): void {
     const args = rest.slice(0, -1);
     const at = typeof args[0] === "string" ? 1 : 0;
     const hadInput = isRawShape(args[at]);
+    const left = args.length - at;
+    // Annotations are a plain object of primitives (the SDK throws on anything else in that slot).
+    const annotationsOnly = left === 1 && isPlainObject(args[at]) &&
+      !Object.values(args[at] as object).some(v => typeof v === "object" && v !== null);
     if (hadInput) args[at] = withIntent(args[at]);
-    else args.splice(at, 0, withIntent(undefined)); // Before any annotations: tool(name, [desc], shape, annotations, cb).
+    else if (left === 0 || annotationsOnly) args.splice(at, 0, withIntent(undefined)); // tool(name, [desc], shape, [annotations], cb).
+    else return tool(name, ...rest); // Unrecognised arguments: let the SDK reject them exactly as it would without the flag.
     return tool(name, ...args, wrap(name, callback as Callback, !hadInput));
   }) as McpServer["tool"];
 

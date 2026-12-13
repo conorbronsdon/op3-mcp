@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -168,6 +168,43 @@ describe("agent feedback when enabled", () => {
       await c.client.callTool({ name: "ov_empty_cb", arguments: { intent: "check" } });
       expect(seen.ov_empty_cb).toEqual([{}, "extra"]);
     } finally { await c.close(); }
+  });
+
+  it("leaves a misused server.tool() call failing as it does without the flag", async () => {
+    for (const dir of [undefined, tempDir()]) {
+      const errors: string[] = [];
+      const c = await connected(dir, server => {
+        try { (server.tool as any)("example_misuse", z.object({ value: z.number() }), async () => ok()); }
+        catch (error) { errors.push(String(error)); }
+      });
+      try {
+        expect(errors, dir ? "flag on" : "flag off").toHaveLength(1);
+        expect(errors[0]).toContain("unrecognized object");
+        expect((await c.client.listTools()).tools.map(t => t.name)).not.toContain("example_misuse");
+      } finally { await c.close(); }
+    }
+  });
+
+  it.skipIf(process.platform === "win32")("refuses to write through a symlinked directory or file", async () => {
+    for (const linkFile of [false, true]) {
+      const dir = tempDir();
+      const target = mkdtempSync(join(tmpdir(), "example-target-")); dirs.push(target);
+      if (linkFile) {
+        mkdirSync(dir, { mode: 0o700 });
+        writeFileSync(join(target, "elsewhere.jsonl"), "", { mode: 0o600 });
+        symlinkSync(join(target, "elsewhere.jsonl"), join(dir, FEEDBACK_FILE));
+      } else {
+        symlinkSync(target, dir);
+      }
+      const c = await connected(dir);
+      try {
+        const result = await c.client.callTool({ name: "send_feedback", arguments: { message: "Expected <show>; got an error." } });
+        expect(result.isError, linkFile ? "file link" : "dir link").toBe(true);
+        expect(result.structuredContent).toEqual({ recorded: false });
+        if (linkFile) expect(readFileSync(join(target, "elsewhere.jsonl"), "utf8")).toBe("");
+        else expect(existsSync(join(target, FEEDBACK_FILE))).toBe(false);
+      } finally { await c.close(); }
+    }
   });
 
   it("records feedback in an owner-only local file and reads it back", async () => {
