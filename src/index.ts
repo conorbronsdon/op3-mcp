@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { OP3Client } from "./client.js";
 import { createServer } from "./server.js";
@@ -17,7 +18,14 @@ async function main() {
   }
 
   const client = new OP3Client(token);
-  const server = createServer(client);
+  let beforeRegistration: ((server: McpServer) => void) | undefined;
+  if (process.env.OP3_AGENT_FEEDBACK === "1") {
+    // Opt-in and local: the file-writing module loads only when asked for. See docs/agent-feedback.md.
+    const { enableAgentFeedback, FeedbackLog, feedbackDir } = await import("./agent-feedback.js");
+    const log = new FeedbackLog(feedbackDir());
+    beforeRegistration = server => enableAgentFeedback(server, log);
+  }
+  const server = createServer(client, { beforeRegistration });
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error("OP3 MCP server running on stdio");

@@ -1,6 +1,8 @@
 # Security
 
-This server is read-only: it queries the OP3 API and changes nothing. The main thing worth protecting is your `OP3_API_TOKEN`, which is read from the environment and never logged.
+This server is read-only: it queries the OP3 API and changes nothing (the one opt-in exception, a local feedback log, is below). The main thing worth protecting is your `OP3_API_TOKEN`, which is read from the environment and never logged.
+
+- **Agent feedback (opt-in, off by default).** With `OP3_AGENT_FEEDBACK=1`, the server keeps a local call log (tool name, an optional agent-supplied `intent` of at most 200 characters, outcome, duration) and stores `send_feedback` reports, in owner-only files under `~/.op3-mcp/feedback/`. Tool arguments, results and the token are never logged, and nothing is sent anywhere. An agent can still put user content in a report or an intent, so review the files before sharing them. See [docs/agent-feedback.md](docs/agent-feedback.md).
 
 ## Reporting a vulnerability
 

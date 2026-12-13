@@ -7,11 +7,19 @@ const json = (data: unknown) => ({
   content: [{ type: "text" as const, text: JSON.stringify(stripNulls(data), null, 2) }],
 });
 
-export function createServer(client: OP3Client): McpServer {
+export interface CreateServerOptions {
+  /** Opt-in local agent feedback (stdio only). Runs before any tool registers; see agent-feedback.ts. */
+  beforeRegistration?: (server: McpServer) => void;
+}
+
+export function createServer(client: OP3Client, options: CreateServerOptions = {}): McpServer {
   const server = new McpServer({
     name: "op3-mcp",
     version: "0.2.0",
   });
+
+  // Before any registration, so every tool gains `intent` when agent feedback is on.
+  options.beforeRegistration?.(server);
 
   // Every tool only reads from the OP3 API. Declare that explicitly: the MCP
   // spec defaults (readOnlyHint false, destructiveHint true) are the unsafe
