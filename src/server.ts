@@ -58,14 +58,14 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
     .trim()
     .min(1, { message: "identifier must not be empty." })
     .describe(
-      "Show identifier: an OP3 show UUID (32 hex chars), a podcast:guid, or a base64-encoded feed URL (urlsafe or standard base64, padding allowed). Use op3_get_show to resolve a feed to its UUID.",
+      "Show identifier: an OP3 show UUID (32 hex chars), a podcast:guid, a feed URL (e.g. https://changelog.com/podcast/feed, matched exactly as OP3 stored it), or a base64-encoded feed URL.",
     );
 
   // --- Show lookup ---
 
   server.tool(
     "op3_get_show",
-    "Look up a podcast show on OP3 and get its UUID, title, podcast GUID, and stats page URL. Pass a show UUID, a podcast:guid, or a base64-encoded feed URL. This is the entry point: most other tools need the show UUID this returns. Set include_episodes to also list episodes (id, title, pubdate).",
+    "Look up a podcast show on OP3 and get its UUID, title, podcast GUID, and stats page URL. Pass a show UUID, a podcast:guid, or the feed URL. This is the entry point: most other tools need the show UUID this returns. Set include_episodes to also list episodes (id, title, pubdate); an episode id can be passed as episode_id to op3_downloads_timeseries.",
     {
       identifier: showIdArg,
       include_episodes: z
@@ -270,18 +270,18 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
 
   server.tool(
     "op3_downloads_timeseries",
-    "Fetch raw download records for a show from OP3 over a date range. Returns individual download events (time, country, app, device). This is the low-level feed behind the other tools. Use it when you need to filter by episode or a specific date window. Keep limit low (records are verbose). For totals or geography summaries, prefer op3_show_downloads / op3_top_countries.",
+    "Fetch raw download records for a show from OP3 over a date range. Returns individual download events (time, country, app, device). This is the low-level feed behind the other tools. Use it when you need to filter by episode or a specific date window. OP3 returns records oldest first, so without start you get the show's earliest downloads; pass start for recent ones. Keep limit low (records are verbose). For totals or geography summaries, prefer op3_show_downloads / op3_top_countries.",
     {
       show_uuid: showUuidArg,
       start: z
         .string()
         .optional()
-        .describe("Start time, ISO date or datetime (e.g. 2026-06-01 or 2026-06-01T00:00:00Z)."),
+        .describe("Start time, ISO date or datetime (e.g. 2026-06-01 or 2026-06-01T00:00:00Z). Without it, records start from the show's first OP3 download."),
       end: z.string().optional().describe("End time, ISO date or datetime."),
       episode_id: z
         .string()
         .optional()
-        .describe("Filter to a single episode by its OP3 episodeId."),
+        .describe("Filter to a single episode by its OP3 episode id (the `id` field from op3_get_show with include_episodes)."),
       limit: positiveInt("limit")
         .optional()
         .default(20)

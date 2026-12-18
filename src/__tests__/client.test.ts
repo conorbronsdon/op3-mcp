@@ -256,4 +256,24 @@ describe("OP3Client.getShow feed-URL identifiers", () => {
       "/api/1/shows/aHR0cHM6Ly9leGFtcGxlLmNvbS9mZWVkLnhtbA",
     );
   });
+
+  it("encodes a plain feed URL to the padded urlsafe base64 OP3 routes", async () => {
+    // Verified live: OP3 resolves this exact path to The Changelog's show.
+    const path = await calledPath("https://changelog.com/podcast/feed");
+    expect(path).toBe("/api/1/shows/aHR0cHM6Ly9jaGFuZ2Vsb2cuY29tL3BvZGNhc3QvZmVlZA==");
+    expect(OP3_SHOWS_ROUTE.test(path)).toBe(true);
+  });
+
+  it("encodes a feed URL whose base64 needs the urlsafe alphabet", async () => {
+    // Same input as the '+' and '/' case above, passed as a plain URL.
+    const path = await calledPath("  https://example.com/?q=~~~>>>  ");
+    expect(path).toBe("/api/1/shows/aHR0cHM6Ly9leGFtcGxlLmNvbS8_cT1-fn4-Pj4=");
+    expect(OP3_SHOWS_ROUTE.test(path)).toBe(true);
+  });
+
+  it("lowercases an uppercase show UUID so it matches the UUID route", async () => {
+    const path = await calledPath("0123456789ABCDEF0123456789ABCDEF");
+    expect(path).toBe("/api/1/shows/0123456789abcdef0123456789abcdef");
+    expect(OP3_SHOWS_ROUTE.test(path)).toBe(true);
+  });
 });
