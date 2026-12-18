@@ -83,6 +83,23 @@ describe("op3_show_downloads tool", () => {
     expect(out.monthlyDownloads).toBe(500);
   });
 
+  it("does not report another show's counts under the requested UUID", async () => {
+    const server = createServer(
+      clientReturning({
+        asof: "2026-06-10",
+        showDownloadCounts: {
+          "fedcba9876543210fedcba9876543210": { monthlyDownloads: 777, numWeeks: 4 },
+        },
+      }),
+    );
+    const out = await callTool(server, "op3_show_downloads", {
+      show_uuid: "a18389b8a52d4112a782b32f40f73df6",
+    });
+    expect(out.monthlyDownloads).toBeUndefined();
+    expect(out.showUuid).toBe("a18389b8a52d4112a782b32f40f73df6");
+    expect(out.note).toMatch(/no download counts/i);
+  });
+
   it("returns a clear note when OP3 has no counts", async () => {
     const server = createServer(
       clientReturning({ asof: "2026-06-10", showDownloadCounts: {} }),

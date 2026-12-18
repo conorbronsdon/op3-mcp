@@ -107,13 +107,11 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
     async ({ show_uuid }) => {
       const data = await client.getShowDownloadCounts(show_uuid);
       const counts = data.showDownloadCounts || {};
-      // OP3 keys the result by the canonical (lowercase) show UUID. A direct
-      // lookup on the caller's string misses if the case differs, so fall back
-      // to the only entry in the map (these queries return one show).
-      const entry =
-        counts[show_uuid] ??
-        counts[show_uuid.toLowerCase()] ??
-        Object.values(counts)[0];
+      // OP3 keys the result by the canonical lowercase show UUID, and the
+      // schema has already lowercased show_uuid, so an exact lookup matches.
+      // No fallback to another key: that would report a different show's
+      // numbers under the requested UUID.
+      const entry = counts[show_uuid];
       if (!entry) {
         return json({
           showUuid: show_uuid,
