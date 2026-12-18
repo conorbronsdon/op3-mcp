@@ -33,18 +33,34 @@ OP3 is a free, open analytics prefix for podcasts. You add `https://op3.dev/e/` 
 
 If your feed does not use the OP3 prefix yet, OP3 has no data for it. See "Adding the OP3 prefix" below.
 
+## Try it in 60 seconds
+
+OP3's [API docs](https://op3.dev/api/docs) publish a sample token, `preview07ce`, for previewing the API. It is enough to try every tool against a public show such as The Changelog ([stats page](https://op3.dev/show/a18389b8a52d4112a782b32f40f73df6)). You need Node.js 18 or later and [Claude Code](https://code.claude.com/docs):
+
+```bash
+claude mcp add op3 -e OP3_API_TOKEN=preview07ce -- npx -y @conorbronsdon/op3-mcp
+```
+
+Start `claude` and ask:
+
+```text
+Look up OP3 show a18389b8a52d4112a782b32f40f73df6, then show its monthly downloads and top 3 podcast apps.
+```
+
+The agent calls `op3_get_show`, `op3_show_downloads` and `op3_top_apps`. Passing a plain feed URL such as `https://changelog.com/podcast/feed` to `op3_get_show` needs a release newer than 0.3.0; 0.3.0 takes the show UUID, the podcast:guid, or a base64-encoded feed URL. Swap in your own token and feed URL when you are done; remove the sample server with `claude mcp remove op3`.
+
 ## Tools
 
 | Tool | What it returns | OP3 endpoint |
 |------|-----------------|--------------|
-| `op3_get_show` | Show UUID, title, podcast GUID, stats page URL, optional episode list | `GET /shows/{showUuidOrPodcastGuidOrFeedUrlBase64}` |
+| `op3_get_show` | Show UUID, title, podcast GUID, stats page URL, optional episode list. Takes a feed URL, podcast:guid or show UUID | `GET /shows/{showUuidOrPodcastGuidOrFeedUrlBase64}` |
 | `op3_show_downloads` | Monthly downloads, weekly breakdown, weekly average | `GET /queries/show-download-counts` |
 | `op3_episode_downloads` | Per-episode downloads at 1/3/7/30 days and all-time | `GET /queries/episode-download-counts` |
 | `op3_top_apps` | Top apps/players by download share, last 3 calendar months | `GET /queries/top-apps-for-show` |
 | `op3_top_countries` | Top listener countries or regions (computed from raw records) | `GET /downloads/show/{showUuid}` |
 | `op3_downloads_timeseries` | Raw download events over a date range (time, country, app, device) | `GET /downloads/show/{showUuid}` |
 
-Most tools need a show UUID. Start with `op3_get_show` to turn a feed URL or podcast GUID into a UUID.
+Most tools need a show UUID (32 hex characters). Start with `op3_get_show` to turn a feed URL or podcast GUID into a UUID. Arguments are checked before any request goes to OP3: a malformed UUID, or a `limit` that is not a whole number of at least 1, comes back as a tool error that says what to pass. Values above a cap in the table below are lowered to the cap, not rejected.
 
 List tools cap their output and default the cap low to keep responses small. Agents pay tokens per response.
 
@@ -62,35 +78,32 @@ List tools cap their output and default the cap low to keep responses small. Age
 
 1. Go to https://op3.dev and sign in.
 2. Open your API token page and copy the token.
-3. For trying things out, OP3 also publishes a shared preview token, `preview07ce`, which works against public shows.
+3. For trying things out, OP3's API docs publish a shared sample token, `preview07ce`. See "Try it in 60 seconds" above.
 
 ### 2. Find your show UUID
 
-If you know your feed URL or podcast GUID, ask the assistant to run `op3_get_show` with it and it will return your UUID. You can also read the UUID from your show's OP3 stats page URL: `https://op3.dev/show/{showUuid}`.
+Ask the assistant to run `op3_get_show` with your feed URL or podcast GUID and it returns your UUID. Leading and trailing whitespace is ignored; otherwise the feed URL must match the one OP3 has on record exactly, including any trailing slash. (Plain feed URLs need a release newer than 0.3.0; on 0.3.0, base64-encode the URL.) You can also read the UUID from your show's OP3 stats page URL: `https://op3.dev/show/{showUuid}`.
 
 ### 3. Configure your MCP client
 
+Every client below runs the server with `npx`, so Node.js 18 or later must be on your `PATH`. Replace `your-op3-token` with your token.
+
 #### Claude Code
 
-Add to your `.mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "op3": {
-      "command": "npx",
-      "args": ["-y", "@conorbronsdon/op3-mcp"],
-      "env": {
-        "OP3_API_TOKEN": "your-op3-token"
-      }
-    }
-  }
-}
+```bash
+claude mcp add op3 -e OP3_API_TOKEN=your-op3-token -- npx -y @conorbronsdon/op3-mcp
 ```
+
+Keep the server name before `-e`: `-e` takes several values and would read the name as one. By default the server is available in the current directory only. Add `--scope user` for every project, or `--scope project` to write it to a shared `.mcp.json` (do not commit a real token there). Run `claude mcp list` to check that `op3` connects.
 
 #### Claude Desktop
 
-Add to your `claude_desktop_config.json`:
+Open Settings > Developer > Edit Config, or edit the file directly:
+
+- macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
+- Windows: `%APPDATA%\Claude\claude_desktop_config.json`
+
+Add the `op3` entry under `mcpServers`, then quit and reopen Claude Desktop:
 
 ```json
 {
@@ -105,6 +118,26 @@ Add to your `claude_desktop_config.json`:
   }
 }
 ```
+
+#### Cursor
+
+Add the same entry to `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project):
+
+```json
+{
+  "mcpServers": {
+    "op3": {
+      "command": "npx",
+      "args": ["-y", "@conorbronsdon/op3-mcp"],
+      "env": {
+        "OP3_API_TOKEN": "your-op3-token"
+      }
+    }
+  }
+}
+```
+
+Other MCP clients that launch stdio servers take the same command (`npx -y @conorbronsdon/op3-mcp`) and environment variable.
 
 ### 4. Verify
 
@@ -128,6 +161,9 @@ Read these so you know what the numbers mean.
 
 - **Geography is a computed sample, not an exact total.** OP3 has no country-level aggregate endpoint. `op3_top_countries` pulls raw download records and counts them by country on the client side. The result is representative, not a precise lifetime figure. OP3 returns raw records oldest-first, so the tool defaults to the **last 90 days** (`window_days`) when you do not pass an explicit `start` — otherwise the sample would be the show's *oldest* downloads, not recent listeners. Within the window, records are still sampled oldest-first, so on a high-volume show a `max_records` sample skews toward the start of the window; the response includes `sampleHitCap` so you can tell when the window held more records than were sampled. Raise `max_records` (cap 20000) for a larger, more representative sample at the cost of speed and rate-limit headroom.
 - **No device breakdown tool.** OP3's raw records include a `deviceType` and `deviceName`, but there is no aggregate device query. You can see per-record device info via `op3_downloads_timeseries`. App share is available and exposed through `op3_top_apps`.
+- **Raw records come back oldest first.** `op3_downloads_timeseries` without a `start` returns the show's earliest OP3 downloads. Pass `start` to see recent ones.
+- **Episode counts cover recent episodes only.** `op3_episode_downloads` returns the episodes OP3 includes in its current query window (`windowStart` to `windowEnd` in the response), not the whole back catalog. Columns such as `downloads30` appear only once an episode is old enough to have them.
+- **Show UUIDs are case-insensitive here.** OP3 rejects uppercase UUIDs, so the server lowercases them before sending.
 - **Top apps covers the last three calendar months only.** That window is fixed by OP3, not configurable.
 - **Data starts when the prefix was added.** OP3 cannot report on downloads that never went through its redirect.
 - **Bots are excluded by default** in OP3's download queries, which is usually what you want.
@@ -143,6 +179,8 @@ API failures are mapped to a typed error hierarchy (`OP3APIError` base, with `Au
 - `ValidationError` (400) — a malformed or invalid request parameter.
 - `ServerError` (5xx) — a failure on OP3's side; the specific status (500, 502, 503, ...) is preserved in the message.
 - `OP3APIError` — the base class, used as a fallback for unmapped status codes or network failures.
+
+Arguments that fail validation (a malformed `show_uuid`, a `limit` of 0) are rejected by the server before any OP3 request, with a message naming the argument and what it accepts.
 
 Every tool call still returns the same `isError: true` response shape on failure — the typed hierarchy just makes the message specific to what went wrong instead of a single generic "API error" string.
 

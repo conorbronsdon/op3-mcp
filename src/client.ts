@@ -20,11 +20,21 @@ const VERSION = "0.3.0";
  * base64 matching `[0-9a-zA-Z_-]{15,}=*`, with the `=` padding literal in the
  * path. Percent-encoding the padding to `%3D` (or sending standard base64's
  * `+` and `/`) misses that route and OP3 answers 404. Standard base64 is
- * mapped to the urlsafe alphabet; show UUIDs and podcast:guids contain none
- * of `+`, `/` or `=`, so they pass through unchanged.
+ * mapped to the urlsafe alphabet; podcast:guids contain none of `+`, `/` or
+ * `=`, so they pass through unchanged. A plain http(s) feed URL is base64
+ * encoded first, and a show UUID is lowercased.
  */
 export function showPathSegment(identifier: string): string {
-  const urlSafe = identifier.replace(/\+/g, "-").replace(/\//g, "_");
+  const id = identifier.trim();
+  // OP3's route only matches a lowercase show UUID; an uppercase one would
+  // fall through to the base64 branch and 404.
+  if (/^[0-9a-fA-F]{32}$/.test(id)) return id.toLowerCase();
+  // A plain feed URL is encoded here, so callers do not have to base64 it.
+  // OP3 matches the feed URL exactly as stored, trailing slash included.
+  if (/^https?:\/\//i.test(id)) {
+    return Buffer.from(id, "utf8").toString("base64").replace(/\+/g, "-").replace(/\//g, "_");
+  }
+  const urlSafe = id.replace(/\+/g, "-").replace(/\//g, "_");
   return encodeURIComponent(urlSafe).replace(/%3D/g, "=");
 }
 

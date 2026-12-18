@@ -29,7 +29,7 @@ function stubFetch() {
     urls.push(String(url));
     return new Response(JSON.stringify({
       asof: "2026-06-10",
-      showDownloadCounts: { example0show0uuid: { monthlyDownloads: 100, weeklyAvgDownloads: 25, numWeeks: 4, weeklyDownloads: [20, 25, 25, 30] } },
+      showDownloadCounts: { fedcba9876543210fedcba9876543210: { monthlyDownloads: 100, weeklyAvgDownloads: 25, numWeeks: 4, weeklyDownloads: [20, 25, 25, 30] } },
     }), { status: 200 });
   }));
   return urls;
@@ -81,7 +81,7 @@ describe("agent feedback when enabled", () => {
     const plainUrls = stubFetch();
     const off = await connected();
     let plain: unknown;
-    try { plain = await off.client.callTool({ name: "op3_show_downloads", arguments: { show_uuid: "example0show0uuid" } }); }
+    try { plain = await off.client.callTool({ name: "op3_show_downloads", arguments: { show_uuid: "fedcba9876543210fedcba9876543210" } }); }
     finally { await off.close(); }
     vi.unstubAllGlobals();
 
@@ -89,14 +89,14 @@ describe("agent feedback when enabled", () => {
     const intentUrls = stubFetch();
     const c = await connected(dir);
     try {
-      const result = await c.client.callTool({ name: "op3_show_downloads", arguments: { show_uuid: "example0show0uuid", intent: "compare monthly downloads" } });
+      const result = await c.client.callTool({ name: "op3_show_downloads", arguments: { show_uuid: "fedcba9876543210fedcba9876543210", intent: "compare monthly downloads" } });
       expect(result).toEqual(plain);
       expect(intentUrls).toEqual(plainUrls);
       expect(intentUrls.join(" ")).not.toContain("intent");
       expect(JSON.stringify(result)).not.toContain("compare monthly downloads");
       const [call] = lines(join(dir, CALLS_FILE));
       expect(call).toMatchObject({ tool: "op3_show_downloads", intent: "compare monthly downloads", outcome: "ok" });
-      expect(JSON.stringify(call)).not.toContain("example0show0uuid");
+      expect(JSON.stringify(call)).not.toContain("fedcba9876543210fedcba9876543210");
       expect(Object.keys(call).sort()).toEqual(["intent", "ms", "outcome", "tool", "ts"]);
     } finally { await c.close(); }
   });
@@ -233,7 +233,7 @@ describe("agent feedback when enabled", () => {
     const c = await connected(dir);
     try {
       for (const intent of ["", "   ", null, 123, { goal: "x" }, "y".repeat(5000)]) {
-        const result = await c.client.callTool({ name: "op3_show_downloads", arguments: { show_uuid: "example0show0uuid", intent } });
+        const result = await c.client.callTool({ name: "op3_show_downloads", arguments: { show_uuid: "fedcba9876543210fedcba9876543210", intent } });
         expect(result.isError, JSON.stringify(intent).slice(0, 20)).not.toBe(true);
       }
       const calls = lines(join(dir, CALLS_FILE));

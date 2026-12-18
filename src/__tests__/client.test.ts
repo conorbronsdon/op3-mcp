@@ -218,9 +218,11 @@ describe("OP3Client.collectDownloadRecords", () => {
 });
 
 describe("OP3Client.getShow feed-URL identifiers", () => {
-  // OP3's own route for GET /shows/{id} (skymethod/op3,
+  // A local copy of OP3's route for GET /shows/{id} (skymethod/op3,
   // worker/routes/api.ts): a feed URL only matches as urlsafe base64 with
-  // literal `=` padding. Anything else falls through to a 404.
+  // literal `=` padding. Anything else falls through to a 404. This copy
+  // cannot detect upstream drift; the literal path assertions are the primary
+  // check, and the feed-URL one was verified against live OP3.
   const OP3_SHOWS_ROUTE =
     /^\/api\/1\/shows\/([0-9a-f]{32}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-zA-Z_-]{15,}=*)$/;
 
@@ -255,5 +257,25 @@ describe("OP3Client.getShow feed-URL identifiers", () => {
     expect(await calledPath("aHR0cHM6Ly9leGFtcGxlLmNvbS9mZWVkLnhtbA")).toBe(
       "/api/1/shows/aHR0cHM6Ly9leGFtcGxlLmNvbS9mZWVkLnhtbA",
     );
+  });
+
+  it("encodes a plain feed URL to the padded urlsafe base64 OP3 routes", async () => {
+    // Verified live: OP3 resolves this exact path to The Changelog's show.
+    const path = await calledPath("https://changelog.com/podcast/feed");
+    expect(path).toBe("/api/1/shows/aHR0cHM6Ly9jaGFuZ2Vsb2cuY29tL3BvZGNhc3QvZmVlZA==");
+    expect(OP3_SHOWS_ROUTE.test(path)).toBe(true);
+  });
+
+  it("encodes a feed URL whose base64 needs the urlsafe alphabet", async () => {
+    // Same input as the '+' and '/' case above, passed as a plain URL.
+    const path = await calledPath("  https://example.com/?q=~~~>>>  ");
+    expect(path).toBe("/api/1/shows/aHR0cHM6Ly9leGFtcGxlLmNvbS8_cT1-fn4-Pj4=");
+    expect(OP3_SHOWS_ROUTE.test(path)).toBe(true);
+  });
+
+  it("lowercases an uppercase show UUID so it matches the UUID route", async () => {
+    const path = await calledPath("0123456789ABCDEF0123456789ABCDEF");
+    expect(path).toBe("/api/1/shows/0123456789abcdef0123456789abcdef");
+    expect(OP3_SHOWS_ROUTE.test(path)).toBe(true);
   });
 });

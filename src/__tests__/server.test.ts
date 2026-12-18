@@ -45,7 +45,7 @@ describe("op3_show_downloads tool", () => {
       clientReturning({
         asof: "2026-06-10",
         showDownloadCounts: {
-          uuid1: {
+          a18389b8a52d4112a782b32f40f73df6: {
             days: "1111",
             monthlyDownloads: 49343,
             weeklyDownloads: [14172, 6943, 6647, 20349],
@@ -56,7 +56,7 @@ describe("op3_show_downloads tool", () => {
       }),
     );
     const out = await callTool(server, "op3_show_downloads", {
-      show_uuid: "uuid1",
+      show_uuid: "a18389b8a52d4112a782b32f40f73df6",
     });
     expect(out.monthlyDownloads).toBe(49343);
     expect(out.weeklyDownloads).toEqual([14172, 6943, 6647, 20349]);
@@ -64,22 +64,40 @@ describe("op3_show_downloads tool", () => {
     expect(out.days).toBeUndefined();
   });
 
-  it("falls back to the only map entry when the key case differs", async () => {
-    // OP3 keys results by the canonical lowercase UUID. A caller passing an
-    // uppercase UUID must still get data, not a false 'no data' note.
+  it("normalizes an uppercase UUID to the lowercase key OP3 uses", async () => {
+    // OP3 keys results by the canonical lowercase UUID and answers 400 to an
+    // uppercase one. A caller passing uppercase must still get data.
     const server = createServer(
       clientReturning({
         asof: "2026-06-10",
         showDownloadCounts: {
-          abc123: { monthlyDownloads: 500, weeklyAvgDownloads: 125, numWeeks: 4 },
+          "0123456789abcdef0123456789abcdef": { monthlyDownloads: 500, weeklyAvgDownloads: 125, numWeeks: 4 },
         },
       }),
     );
     const out = await callTool(server, "op3_show_downloads", {
-      show_uuid: "ABC123",
+      show_uuid: "0123456789ABCDEF0123456789ABCDEF",
     });
     expect(out.note).toBeUndefined();
+    expect(out.showUuid).toBe("0123456789abcdef0123456789abcdef");
     expect(out.monthlyDownloads).toBe(500);
+  });
+
+  it("matches an uppercase key in OP3's response case-insensitively", async () => {
+    const server = createServer(
+      clientReturning({
+        asof: "2026-06-10",
+        showDownloadCounts: {
+          A18389B8A52D4112A782B32F40F73DF6: { monthlyDownloads: 95027, numWeeks: 4 },
+        },
+      }),
+    );
+    const out = await callTool(server, "op3_show_downloads", {
+      show_uuid: "a18389b8a52d4112a782b32f40f73df6",
+    });
+    expect(out.note).toBeUndefined();
+    expect(out.monthlyDownloads).toBe(95027);
+    expect(out.showUuid).toBe("a18389b8a52d4112a782b32f40f73df6");
   });
 
   it("returns a clear note when OP3 has no counts", async () => {
@@ -87,7 +105,7 @@ describe("op3_show_downloads tool", () => {
       clientReturning({ asof: "2026-06-10", showDownloadCounts: {} }),
     );
     const out = await callTool(server, "op3_show_downloads", {
-      show_uuid: "uuid1",
+      show_uuid: "a18389b8a52d4112a782b32f40f73df6",
     });
     expect(out.note).toMatch(/no download counts/i);
   });
@@ -111,7 +129,7 @@ describe("op3_top_countries tool", () => {
     );
     const server = createServer(new OP3Client("tok"));
     const out = await callTool(server, "op3_top_countries", {
-      show_uuid: "uuid1",
+      show_uuid: "a18389b8a52d4112a782b32f40f73df6",
     });
 
     // A `start` must be sent so OP3 (oldest-first) does not return 2022 records.
@@ -139,7 +157,7 @@ describe("op3_top_countries tool", () => {
     );
     const server = createServer(new OP3Client("tok"));
     await callTool(server, "op3_top_countries", {
-      show_uuid: "uuid1",
+      show_uuid: "a18389b8a52d4112a782b32f40f73df6",
       start: "2026-05-01",
     });
     expect(new URL(calls[0]).searchParams.get("start")).toBe("2026-05-01");
@@ -161,7 +179,7 @@ describe("op3_top_countries tool", () => {
     );
     const server = createServer(new OP3Client("tok"));
     const out = await callTool(server, "op3_top_countries", {
-      show_uuid: "uuid1",
+      show_uuid: "a18389b8a52d4112a782b32f40f73df6",
       max_records: 50, // floored to 100 by the handler -> one full page hits cap
     });
     expect(out.sampleHitCap).toBe(true);
@@ -194,7 +212,7 @@ describe("op3_downloads_timeseries tool", () => {
     );
     const server = createServer(new OP3Client("tok"));
     const out = await callTool(server, "op3_downloads_timeseries", {
-      show_uuid: "uuid1",
+      show_uuid: "a18389b8a52d4112a782b32f40f73df6",
       limit: 9999,
     });
     expect(new URL(calls[0]).searchParams.get("limit")).toBe("200");
@@ -214,20 +232,20 @@ describe("op3_get_show tool", () => {
     }));
     const server = createServer(
       clientReturning({
-        showUuid: "uuid1",
+        showUuid: "a18389b8a52d4112a782b32f40f73df6",
         title: "Test Show",
         podcastGuid: "guid",
-        statsPageUrl: "https://op3.dev/show/uuid1",
+        statsPageUrl: "https://op3.dev/show/a18389b8a52d4112a782b32f40f73df6",
         episodes,
       }),
     );
 
-    const noEps = await callTool(server, "op3_get_show", { identifier: "uuid1" });
+    const noEps = await callTool(server, "op3_get_show", { identifier: "a18389b8a52d4112a782b32f40f73df6" });
     expect(noEps.episodes).toBeUndefined();
     expect(noEps.title).toBe("Test Show");
 
     const withEps = await callTool(server, "op3_get_show", {
-      identifier: "uuid1",
+      identifier: "a18389b8a52d4112a782b32f40f73df6",
       include_episodes: true,
       episode_limit: 5,
     });
@@ -240,12 +258,12 @@ describe("op3_top_apps tool", () => {
   it("ranks apps with share and reports the full app count", async () => {
     const server = createServer(
       clientReturning({
-        showUuid: "uuid1",
+        showUuid: "a18389b8a52d4112a782b32f40f73df6",
         appDownloads: { "Apple Podcasts": 60, Overcast: 30, Snipd: 10 },
       }),
     );
     const out = await callTool(server, "op3_top_apps", {
-      show_uuid: "uuid1",
+      show_uuid: "a18389b8a52d4112a782b32f40f73df6",
       limit: 2,
     });
     expect(out.appCount).toBe(3);
