@@ -89,7 +89,7 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
       };
       if (include_episodes && show.episodes) {
         out.episodeCount = show.episodes.length;
-        out.episodes = show.episodes.slice(0, Math.max(1, episode_limit));
+        out.episodes = show.episodes.slice(0, episode_limit);
       }
       return json(out);
     },
@@ -107,11 +107,23 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
     async ({ show_uuid }) => {
       const data = await client.getShowDownloadCounts(show_uuid);
       const counts = data.showDownloadCounts || {};
-      // OP3 keys the result by the canonical lowercase show UUID, and the
-      // schema has already lowercased show_uuid, so an exact lookup matches.
-      // No fallback to another key: that would report a different show's
-      // numbers under the requested UUID.
-      const entry = counts[show_uuid];
+      // OP3 keys the result by the lowercase show UUID it was asked for (checked
+      // live). Match the key case-insensitively, and never fall back to another
+      // key: that would report a different show's numbers under this UUID.
+      const keys = Object.keys(counts);
+      const key = keys.find((k) => k.toLowerCase() === show_uuid.toLowerCase());
+      if (!key && keys.length > 0) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text" as const,
+              text: `OP3 returned download counts for a different show (${keys.join(", ")}), not the requested show ${show_uuid}. Not reporting them. Check the UUID with op3_get_show.`,
+            },
+          ],
+        };
+      }
+      const entry = key ? counts[key] : undefined;
       if (!entry) {
         return json({
           showUuid: show_uuid,
