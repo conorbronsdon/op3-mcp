@@ -59,7 +59,7 @@ describe("show_uuid validation", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("accepts an uppercase UUID with surrounding whitespace and sends it trimmed", async () => {
+  it("accepts an uppercase UUID with surrounding whitespace and sends it trimmed and lowercased", async () => {
     stubFetch({
       showDownloadCounts: { [UUID]: { monthlyDownloads: 95027, numWeeks: 4 } },
     });
@@ -74,7 +74,8 @@ describe("show_uuid validation", () => {
     expect(out.monthlyDownloads).toBe(95027);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     const sent = new URL(fetchSpy.mock.calls[0][0] as string);
-    expect(sent.searchParams.get("showUuid")).toBe(UUID.toUpperCase());
+    // OP3 rejects uppercase show UUIDs with HTTP 400, so case must be normalized.
+    expect(sent.searchParams.get("showUuid")).toBe(UUID);
   });
 
   it("applies to every tool that takes show_uuid", async () => {
@@ -132,6 +133,18 @@ describe("numeric argument validation", () => {
     expect(errorText(badLimit)).toContain("episode_limit must be at least 1.");
     expect(errorText(emptyId)).toContain("identifier must not be empty.");
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("lowercases the UUID in the raw-records path segment too", async () => {
+    stubFetch({ rows: [] });
+    await withClient((c) =>
+      c.callTool({
+        name: "op3_downloads_timeseries",
+        arguments: { show_uuid: UUID.toUpperCase() },
+      }),
+    );
+    const sent = new URL(fetchSpy.mock.calls[0][0] as string);
+    expect(sent.pathname).toBe(`/api/1/downloads/show/${UUID}`);
   });
 
   it("still clamps a timeseries limit above the documented cap to 200", async () => {

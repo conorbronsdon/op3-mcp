@@ -64,9 +64,9 @@ describe("op3_show_downloads tool", () => {
     expect(out.days).toBeUndefined();
   });
 
-  it("falls back to the only map entry when the key case differs", async () => {
-    // OP3 keys results by the canonical lowercase UUID. A caller passing an
-    // uppercase UUID must still get data, not a false 'no data' note.
+  it("normalizes an uppercase UUID to the lowercase key OP3 uses", async () => {
+    // OP3 keys results by the canonical lowercase UUID and answers 400 to an
+    // uppercase one. A caller passing uppercase must still get data.
     const server = createServer(
       clientReturning({
         asof: "2026-06-10",
@@ -79,6 +79,7 @@ describe("op3_show_downloads tool", () => {
       show_uuid: "0123456789ABCDEF0123456789ABCDEF",
     });
     expect(out.note).toBeUndefined();
+    expect(out.showUuid).toBe("0123456789abcdef0123456789abcdef");
     expect(out.monthlyDownloads).toBe(500);
   });
 

@@ -34,6 +34,7 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
 
   // OP3 show UUIDs are 32 hex characters. Checking the shape here turns a typo
   // or a pasted feed URL into a clear validation error instead of an OP3 404.
+  // OP3 answers 400 ("Bad 'showUuid'") to an uppercase UUID, so normalize case.
   const showUuidArg = z
     .string()
     .trim()
@@ -41,6 +42,7 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
       message:
         "show_uuid must be an OP3 show UUID: 32 hex characters, e.g. a18389b8a52d4112a782b32f40f73df6. Use op3_get_show to look one up from a feed URL or podcast:guid.",
     })
+    .toLowerCase()
     .describe("OP3 show UUID (32 hex chars). Get it from op3_get_show or the show's OP3 stats page URL.");
 
   // Counts and caps must be whole numbers of at least 1. Values above a
