@@ -83,29 +83,6 @@ describe("op3_show_downloads tool", () => {
     expect(out.monthlyDownloads).toBe(500);
   });
 
-  it("returns a tool error, not another show's counts, when OP3 keys a different UUID", async () => {
-    const server = createServer(
-      clientReturning({
-        asof: "2026-06-10",
-        showDownloadCounts: {
-          fedcba9876543210fedcba9876543210: { monthlyDownloads: 777, numWeeks: 4 },
-        },
-      }),
-    );
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const tool = (server as any)._registeredTools.op3_show_downloads;
-    const result = await tool.handler(
-      tool.inputSchema.parse({ show_uuid: "a18389b8a52d4112a782b32f40f73df6" }),
-      {},
-    );
-    expect(result.isError).toBe(true);
-    const text = result.content[0].text as string;
-    expect(text).toBe(
-      "OP3 returned download counts for a different show (fedcba9876543210fedcba9876543210), not the requested show a18389b8a52d4112a782b32f40f73df6. Not reporting them. Check the UUID with op3_get_show.",
-    );
-    expect(text).not.toContain("777");
-  });
-
   it("matches an uppercase key in OP3's response case-insensitively", async () => {
     const server = createServer(
       clientReturning({

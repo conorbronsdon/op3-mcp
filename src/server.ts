@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { OP3Client } from "./client.js";
 import { aggregateBy, rankCounts, stripNulls } from "./shape.js";
+import type { ShowDownloadCount } from "./types.js";
 
 const json = (data: unknown) => ({
   content: [{ type: "text" as const, text: JSON.stringify(stripNulls(data), null, 2) }],
@@ -58,7 +59,7 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
     .trim()
     .min(1, { message: "identifier must not be empty." })
     .describe(
-      "Show identifier: an OP3 show UUID (32 hex chars), a podcast:guid, a feed URL (e.g. https://changelog.com/podcast/feed, matched exactly as OP3 stored it), or a base64-encoded feed URL.",
+      "Show identifier: an OP3 show UUID (32 hex chars), a podcast:guid, a feed URL (e.g. https://changelog.com/podcast/feed; leading and trailing whitespace is ignored, otherwise it must match the URL OP3 stored exactly), or a base64-encoded feed URL.",
     );
 
   // --- Show lookup ---
@@ -106,7 +107,13 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
     readOnly("Show download summary"),
     async ({ show_uuid }) => {
       const data = await client.getShowDownloadCounts(show_uuid);
-      const counts = data.showDownloadCounts || {};
+      // Guard the shape: a non-object here (an OP3 schema change) must read as
+      // "no counts", not as other shows' keys ("0", "1", ...).
+      const raw: unknown = data.showDownloadCounts;
+      const counts: Record<string, ShowDownloadCount> =
+        raw && typeof raw === "object" && !Array.isArray(raw)
+          ? (raw as Record<string, ShowDownloadCount>)
+          : {};
       // OP3 keys the result by the lowercase show UUID it was asked for (checked
       // live). Match the key case-insensitively, and never fall back to another
       // key: that would report a different show's numbers under this UUID.

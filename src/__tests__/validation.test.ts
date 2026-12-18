@@ -180,3 +180,39 @@ describe("advertised input schemas", () => {
     expect(byName.op3_top_countries.required).toEqual(["show_uuid"]);
   });
 });
+
+describe("op3_show_downloads response key matching (over tools/call)", () => {
+  it("returns isError naming the requested UUID when OP3 keys a different show", async () => {
+    stubFetch({
+      showDownloadCounts: {
+        fedcba9876543210fedcba9876543210: { monthlyDownloads: 777, numWeeks: 4 },
+      },
+    });
+    const result = await withClient((c) =>
+      c.callTool({ name: "op3_show_downloads", arguments: { show_uuid: UUID } }),
+    );
+    expect(result.isError).toBe(true);
+    const text = errorText(result);
+    expect(text).toBe(
+      `OP3 returned download counts for a different show (fedcba9876543210fedcba9876543210), not the requested show ${UUID}. Not reporting them. Check the UUID with op3_get_show.`,
+    );
+    expect(text).not.toContain("777");
+  });
+
+  it.each([
+    ["a non-empty array", [1, 2]],
+    ["a string", "unavailable"],
+    ["null", null],
+  ])("treats showDownloadCounts as %s as no counts, not a wrong-show error", async (_label, value) => {
+    stubFetch({ asof: "2026-12-16", showDownloadCounts: value });
+    const result = await withClient((c) =>
+      c.callTool({ name: "op3_show_downloads", arguments: { show_uuid: UUID } }),
+    );
+    expect(result.isError).not.toBe(true);
+    const out = JSON.parse(errorText(result));
+    expect(out.showUuid).toBe(UUID);
+    expect(out.note).toBe(
+      "OP3 returned no download counts for this show. It may have no data yet, or the UUID may be wrong.",
+    );
+  });
+});

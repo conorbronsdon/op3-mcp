@@ -218,9 +218,11 @@ describe("OP3Client.collectDownloadRecords", () => {
 });
 
 describe("OP3Client.getShow feed-URL identifiers", () => {
-  // OP3's own route for GET /shows/{id} (skymethod/op3,
+  // A local copy of OP3's route for GET /shows/{id} (skymethod/op3,
   // worker/routes/api.ts): a feed URL only matches as urlsafe base64 with
-  // literal `=` padding. Anything else falls through to a 404.
+  // literal `=` padding. Anything else falls through to a 404. This copy
+  // cannot detect upstream drift; the literal path assertions are the primary
+  // check, and the feed-URL one was verified against live OP3.
   const OP3_SHOWS_ROUTE =
     /^\/api\/1\/shows\/([0-9a-f]{32}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-zA-Z_-]{15,}=*)$/;
 

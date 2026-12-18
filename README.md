@@ -44,10 +44,10 @@ claude mcp add op3 -e OP3_API_TOKEN=preview07ce -- npx -y @conorbronsdon/op3-mcp
 Start `claude` and ask:
 
 ```text
-Look up https://changelog.com/podcast/feed on OP3, then show its monthly downloads and top 3 podcast apps.
+Look up OP3 show a18389b8a52d4112a782b32f40f73df6, then show its monthly downloads and top 3 podcast apps.
 ```
 
-The agent calls `op3_get_show` with the feed URL, gets the show UUID `a18389b8a52d4112a782b32f40f73df6`, then calls `op3_show_downloads` and `op3_top_apps`. Swap in your own token and feed URL when you are done; remove the sample server with `claude mcp remove op3`.
+The agent calls `op3_get_show`, `op3_show_downloads` and `op3_top_apps`. Passing a plain feed URL such as `https://changelog.com/podcast/feed` to `op3_get_show` needs a release newer than 0.3.0; 0.3.0 takes the show UUID, the podcast:guid, or a base64-encoded feed URL. Swap in your own token and feed URL when you are done; remove the sample server with `claude mcp remove op3`.
 
 ## Tools
 
@@ -82,7 +82,7 @@ List tools cap their output and default the cap low to keep responses small. Age
 
 ### 2. Find your show UUID
 
-Ask the assistant to run `op3_get_show` with your feed URL or podcast GUID and it returns your UUID. The feed URL must match the one OP3 has on record exactly, including any trailing slash. You can also read the UUID from your show's OP3 stats page URL: `https://op3.dev/show/{showUuid}`.
+Ask the assistant to run `op3_get_show` with your feed URL or podcast GUID and it returns your UUID. Leading and trailing whitespace is ignored; otherwise the feed URL must match the one OP3 has on record exactly, including any trailing slash. (Plain feed URLs need a release newer than 0.3.0; on 0.3.0, base64-encode the URL.) You can also read the UUID from your show's OP3 stats page URL: `https://op3.dev/show/{showUuid}`.
 
 ### 3. Configure your MCP client
 
