@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -262,6 +262,50 @@ describe("agent feedback when enabled", () => {
         expect(result.isError).toBe(true);
       }
       expect(new FeedbackLog(dir).read(FEEDBACK_FILE, 10)).toEqual([]);
+    } finally { await c.close(); }
+  });
+
+  it("logs tool_error and error outcomes, and nothing for rejected calls or send_feedback", async () => {
+    const dir = tempDir();
+    stubFetch();
+    const c = await connected(dir);
+    const show_uuid = "0123456789abcdef0123456789abcdef";
+    try {
+      // The stub answers for another show, so the tool returns isError itself.
+      const wrongShow = await c.client.callTool({ name: "op3_show_downloads", arguments: { show_uuid } });
+      expect(wrongShow.isError).toBe(true);
+      vi.stubGlobal("fetch", vi.fn(async () => new Response("unauthorized", { status: 401 })));
+      const thrown = await c.client.callTool({ name: "op3_top_apps", arguments: { show_uuid } });
+      expect(thrown.isError).toBe(true);
+      const rejected = await c.client.callTool({ name: "op3_top_apps", arguments: { show_uuid: "not-a-uuid" } });
+      expect(rejected.isError).toBe(true);
+      const report = await c.client.callTool({ name: "send_feedback", arguments: { message: "Expected <show>; got an error." } });
+      expect(report.structuredContent).toEqual({ recorded: true });
+
+      const calls = lines(join(dir, CALLS_FILE));
+      expect(calls.map(call => [call.tool, call.outcome])).toEqual([["op3_show_downloads", "tool_error"], ["op3_top_apps", "error"]]);
+    } finally { await c.close(); }
+  });
+
+  it("stops writing full files: send_feedback errors, other tools still work", async () => {
+    const dir = tempDir();
+    const log = new FeedbackLog(dir);
+    const full = 5 * 1024 * 1024;
+    for (const name of [FEEDBACK_FILE, CALLS_FILE]) {
+      // Create through the log so the permission checks pass and only the size can refuse.
+      expect(log.append(name, { message: "first" }), name).toBe(true);
+      truncateSync(join(dir, name), full);
+    }
+    stubFetch();
+    const c = await connected(dir);
+    try {
+      const report = await c.client.callTool({ name: "send_feedback", arguments: { message: "Expected <show>; got an error." } });
+      expect(report.isError).toBe(true);
+      expect(report.structuredContent).toEqual({ recorded: false });
+      const result = await c.client.callTool({ name: "op3_show_downloads", arguments: { show_uuid: "fedcba9876543210fedcba9876543210" } });
+      expect(result.isError).not.toBe(true);
+      expect((result.content as { text: string }[])[0].text).toContain("\"monthlyDownloads\": 100");
+      for (const name of [FEEDBACK_FILE, CALLS_FILE]) expect(statSync(join(dir, name)).size, name).toBe(full);
     } finally { await c.close(); }
   });
 });
