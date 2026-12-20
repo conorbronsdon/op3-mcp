@@ -200,6 +200,25 @@ describe("op3_show_downloads response key matching (over tools/call)", () => {
   });
 
   it.each([
+    ["a number", 0],
+    ["a positive number", 42],
+    ["null", null],
+    ["a string", "unavailable"],
+    ["an array", [1, 2]],
+  ])("treats the matched show's entry as %s as no counts", async (_label, value) => {
+    stubFetch({ asof: "2026-12-16", showDownloadCounts: { [UUID]: value } });
+    const result = await withClient((c) =>
+      c.callTool({ name: "op3_show_downloads", arguments: { show_uuid: UUID } }),
+    );
+    expect(result.isError).not.toBe(true);
+    const out = JSON.parse(errorText(result));
+    expect(out).toEqual({
+      showUuid: UUID,
+      note: "OP3 returned no download counts for this show. It may have no data yet, or the UUID may be wrong.",
+    });
+  });
+
+  it.each([
     ["a non-empty array", [1, 2]],
     ["a string", "unavailable"],
     ["null", null],

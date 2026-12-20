@@ -130,7 +130,14 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
           ],
         };
       }
-      const entry = key ? counts[key] : undefined;
+      const found: unknown = key ? counts[key] : undefined;
+      // The matched value must itself be an object; a number, string, null or
+      // array (an OP3 schema change) would otherwise yield an output with no
+      // counts and no note.
+      const entry =
+        found && typeof found === "object" && !Array.isArray(found)
+          ? (found as ShowDownloadCount)
+          : undefined;
       if (!entry) {
         return json({
           showUuid: show_uuid,
