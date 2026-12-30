@@ -60,7 +60,7 @@ The agent calls `op3_get_show`, `op3_show_downloads` and `op3_top_apps`. Passing
 | `op3_top_countries` | Top listener countries or regions (computed from raw records) | `GET /downloads/show/{showUuid}` |
 | `op3_downloads_timeseries` | Raw download events over a date range (time, country, app, device) | `GET /downloads/show/{showUuid}` |
 
-Most tools need a show UUID (32 hex characters). Start with `op3_get_show` to turn a feed URL or podcast GUID into a UUID. Arguments are checked before any request goes to OP3: a malformed UUID, or a `limit` that is not a whole number of at least 1, comes back as a tool error that says what to pass. Values above a cap in the table below are lowered to the cap, not rejected.
+Most tools need a show UUID (32 hex characters). Start with `op3_get_show` to turn a feed URL or podcast GUID into a UUID. Arguments are checked before any request goes to OP3: a malformed UUID, or a `limit` that is not a whole number of at least 1, comes back as a tool error that says what to pass. An argument the tool does not have is rejected too, with an error that names it and lists the valid ones, so a mistyped filter cannot return unfiltered data. Values above a cap in the table below are lowered to the cap, not rejected.
 
 List tools cap their output and default the cap low to keep responses small. Agents pay tokens per response.
 

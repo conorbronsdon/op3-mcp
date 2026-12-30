@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { strictInput } from "./strict-input.js";
 
 /**
  * Opt-in, stdio only: OP3_AGENT_FEEDBACK=1. Nothing here touches the network.
@@ -25,6 +26,8 @@ export const feedbackInput = {
   tool_name: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).optional().describe("The tool the report is about, if any."),
   category: z.enum(["tool_error", "missing_capability", "confusing_output", "documentation", "other"]).default("other"),
   severity: z.enum(["blocked", "worked_around", "friction"]).default("friction"),
+  // Unknown arguments are rejected, and an agent that adds `intent` to every call must not lose its report.
+  intent: z.unknown().optional().describe("Ignored. Accepted only because every other tool takes it."),
 };
 
 /** Owner-only JSONL files under one private directory, each capped in size. */
@@ -94,8 +97,8 @@ function withIntent(schema: unknown): unknown {
  * never reaches an OP3 request or a result. Each call appends tool, intent, outcome and duration to
  * calls.jsonl: never arguments or results. Then registers send_feedback.
  *
- * This server registers with the positional `server.tool(...)` API, so both `tool` and `registerTool`
- * are wrapped; they share one handler wrapper.
+ * This server registers with `registerTool`. The positional `server.tool(...)` API is wrapped too, so a
+ * tool added that way is covered; they share one handler wrapper.
  */
 export function enableAgentFeedback(server: McpServer, log: FeedbackLog): void {
   const register: Registrar = server.registerTool.bind(server);
@@ -153,10 +156,10 @@ export function enableAgentFeedback(server: McpServer, log: FeedbackLog): void {
 
   register("send_feedback", {
     description: "Report a problem with this OP3 MCP server: a tool error, a missing capability, or confusing output or documentation. Call once per distinct problem, only when one occurred; if this call fails, do not retry. Saved to a local file on this computer for the server's operator; nothing is sent to OP3 or anywhere else. Use placeholders instead of user content.",
-    inputSchema: feedbackInput,
+    inputSchema: strictInput(feedbackInput),
     outputSchema: { recorded: z.boolean() },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-  }, async (input: { message: string; tool_name?: string; category: string; severity: string }) => {
+  }, async ({ intent: _ignored, ...input }) => {
     let recorded = false;
     try { recorded = log.append(FEEDBACK_FILE, input); } catch { recorded = false; }
     const data = { recorded };

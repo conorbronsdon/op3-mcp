@@ -68,7 +68,8 @@ describe("agent feedback when enabled", () => {
       expect(tools.map(t => t.name)).toEqual(["send_feedback", ...DEFAULT_TOOLS]); // Registered first, before createServer adds the rest.
       const feedback = tools.find(t => t.name === "send_feedback")!;
       expect(feedback.annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false });
-      expect(feedback.inputSchema.properties).not.toHaveProperty("intent");
+      expect((feedback.inputSchema.properties as any).intent.description).toMatch(/^Ignored/);
+      expect(feedback.inputSchema.required).toEqual(["message"]);
       for (const tool of tools.filter(t => t.name !== "send_feedback")) {
         expect(tool.inputSchema.properties, tool.name).toHaveProperty("intent");
         expect((tool.inputSchema.properties as any).intent.type, tool.name).toBe("string");

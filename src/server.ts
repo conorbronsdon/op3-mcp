@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { OP3Client, OP3_MAX_PAGE_SIZE } from "./client.js";
 import { aggregateBy, rankCounts, stripNulls } from "./shape.js";
+import { strictInput } from "./strict-input.js";
 import type { ShowDownloadCount } from "./types.js";
 
 /** Most records op3_top_countries will read: five full OP3 pages. */
@@ -67,22 +68,25 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
 
   // --- Show lookup ---
 
-  server.tool(
+  server.registerTool(
     "op3_get_show",
-    "Look up a podcast show on OP3 and get its UUID, title, podcast GUID, and stats page URL. Pass a show UUID, a podcast:guid, or the feed URL. This is the entry point: most other tools need the show UUID this returns. Set include_episodes to also list episodes (id, title, pubdate); an episode id can be passed as episode_id to op3_downloads_timeseries.",
     {
-      identifier: showIdArg,
-      include_episodes: z
-        .boolean()
-        .optional()
-        .default(false)
-        .describe("Include the episode list. Off by default to keep the response small."),
-      episode_limit: positiveInt("episode_limit")
-        .optional()
-        .default(10)
-        .describe("Max episodes to return when include_episodes is true (default 10)."),
+      description:
+        "Look up a podcast show on OP3 and get its UUID, title, podcast GUID, and stats page URL. Pass a show UUID, a podcast:guid, or the feed URL. This is the entry point: most other tools need the show UUID this returns. Set include_episodes to also list episodes (id, title, pubdate); an episode id can be passed as episode_id to op3_downloads_timeseries.",
+      inputSchema: strictInput({
+        identifier: showIdArg,
+        include_episodes: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe("Include the episode list. Off by default to keep the response small."),
+        episode_limit: positiveInt("episode_limit")
+          .optional()
+          .default(10)
+          .describe("Max episodes to return when include_episodes is true (default 10)."),
+      }),
+      annotations: readOnly("Look up OP3 show"),
     },
-    readOnly("Look up OP3 show"),
     async ({ identifier, include_episodes, episode_limit }) => {
       const show = await client.getShow(identifier, include_episodes);
       const out: Record<string, unknown> = {
@@ -101,13 +105,16 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
 
   // --- Show-level download summary ---
 
-  server.tool(
+  server.registerTool(
     "op3_show_downloads",
-    "Get a show's recent download summary from OP3: downloads in the trailing 30 days (monthlyDownloads, not a calendar month), a breakdown of the last four weeks (oldest week first), and the average weekly downloads. Use this for 'how many downloads does my show get' questions. Needs a show UUID (from op3_get_show).",
     {
-      show_uuid: showUuidArg,
+      description:
+        "Get a show's recent download summary from OP3: downloads in the trailing 30 days (monthlyDownloads, not a calendar month), a breakdown of the last four weeks (oldest week first), and the average weekly downloads. Use this for 'how many downloads does my show get' questions. Needs a show UUID (from op3_get_show).",
+      inputSchema: strictInput({
+        show_uuid: showUuidArg,
+      }),
+      annotations: readOnly("Show download summary"),
     },
-    readOnly("Show download summary"),
     async ({ show_uuid }) => {
       const data = await client.getShowDownloadCounts(show_uuid);
       // Guard the shape: a non-object here (an OP3 schema change) must read as
@@ -162,22 +169,25 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
 
   // --- Episode-level downloads ---
 
-  server.tool(
+  server.registerTool(
     "op3_episode_downloads",
-    "Get per-episode download counts for a show from OP3: for each recent episode, downloads in the first 1/3/7/30 days after publish and all-time. Good for comparing how episodes perform. OP3 returns only recent episodes (published around windowStart or later), so totalEpisodes and sort_by cover those, not the whole back catalog. Needs a show UUID. Use limit to cap how many episodes come back.",
     {
-      show_uuid: showUuidArg,
-      limit: positiveInt("limit")
-        .optional()
-        .default(10)
-        .describe("Max episodes to return, newest first (default 10)."),
-      sort_by: z
-        .enum(["recent", "downloads_all", "downloads7"])
-        .optional()
-        .default("recent")
-        .describe("Order results: recent (default), all-time downloads, or 7-day downloads."),
+      description:
+        "Get per-episode download counts for a show from OP3: for each recent episode, downloads in the first 1/3/7/30 days after publish and all-time. Good for comparing how episodes perform. OP3 returns only recent episodes (published around windowStart or later), so totalEpisodes and sort_by cover those, not the whole back catalog. Needs a show UUID. Use limit to cap how many episodes come back.",
+      inputSchema: strictInput({
+        show_uuid: showUuidArg,
+        limit: positiveInt("limit")
+          .optional()
+          .default(10)
+          .describe("Max episodes to return, newest first (default 10)."),
+        sort_by: z
+          .enum(["recent", "downloads_all", "downloads7"])
+          .optional()
+          .default("recent")
+          .describe("Order results: recent (default), all-time downloads, or 7-day downloads."),
+      }),
+      annotations: readOnly("Episode download counts"),
     },
-    readOnly("Episode download counts"),
     async ({ show_uuid, limit, sort_by }) => {
       const data = await client.getEpisodeDownloadCounts(show_uuid);
       let episodes = data.episodes || [];
@@ -203,17 +213,20 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
 
   // --- Top apps for a show ---
 
-  server.tool(
+  server.registerTool(
     "op3_top_apps",
-    "Get the top podcast apps and players downloading a show, from OP3, over the last three calendar months. Returns each app with its download count and percent share. Answers 'what apps do my listeners use'. Needs a show UUID.",
     {
-      show_uuid: showUuidArg,
-      limit: positiveInt("limit")
-        .optional()
-        .default(10)
-        .describe("Max apps to return, ranked by downloads (default 10)."),
+      description:
+        "Get the top podcast apps and players downloading a show, from OP3, over the last three calendar months. Returns each app with its download count and percent share. Answers 'what apps do my listeners use'. Needs a show UUID.",
+      inputSchema: strictInput({
+        show_uuid: showUuidArg,
+        limit: positiveInt("limit")
+          .optional()
+          .default(10)
+          .describe("Max apps to return, ranked by downloads (default 10)."),
+      }),
+      annotations: readOnly("Top listening apps"),
     },
-    readOnly("Top listening apps"),
     async ({ show_uuid, limit }) => {
       const data = await client.getTopAppsForShow(show_uuid);
       const { ranked, total } = rankCounts(data.appDownloads || {}, Math.max(1, limit));
@@ -229,38 +242,41 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
 
   // --- Geography (computed from raw records) ---
 
-  server.tool(
+  server.registerTool(
     "op3_top_countries",
-    "Get the top listener countries (or regions) for a show. OP3 has no geography query, so this counts raw download records by country, oldest first, over the last `window_days` days (90) unless you pass start. Each result has a download count and percent share. Check `complete` in the response: true means every download in the window was counted; false means max_records ran out and the numbers cover only the dates in `counted`, not the whole window. Report those dates, or raise max_records or shorten the window. Needs a show UUID.",
     {
-      show_uuid: showUuidArg,
-      by: z
-        .enum(["country", "region"])
-        .optional()
-        .default("country")
-        .describe("Aggregate by country code or by region (state/province) name."),
-      start: z
-        .string()
-        .optional()
-        .describe("Start of the window (inclusive): a UTC date (2026-05-01), a UTC datetime ending in Z (2026-05-01T00:00:00Z), or a relative time (-7d, -24h). If omitted, defaults to window_days ago."),
-      end: z
-        .string()
-        .optional()
-        .describe("End of the window (exclusive), same formats as start. Defaults to now."),
-      window_days: positiveInt("window_days")
-        .optional()
-        .default(90)
-        .describe("When start is omitted, count this many days back from now (default 90). Ignored if start is set."),
-      limit: positiveInt("limit")
-        .optional()
-        .default(10)
-        .describe("Max countries/regions to return, ranked (default 10)."),
-      max_records: positiveInt("max_records")
-        .optional()
-        .default(OP3_MAX_PAGE_SIZE)
-        .describe(`Max download records to read (default ${OP3_MAX_PAGE_SIZE}, one OP3 request; cap ${MAX_GEO_RECORDS}, five requests). Raise it when the response has complete: false.`),
+      description:
+        "Get the top listener countries (or regions) for a show. OP3 has no geography query, so this counts raw download records by country, oldest first, over the last `window_days` days (90) unless you pass start. Each result has a download count and percent share. Check `complete` in the response: true means every download in the window was counted; false means max_records ran out and the numbers cover only the dates in `counted`, not the whole window. Report those dates, or raise max_records or shorten the window. Needs a show UUID.",
+      inputSchema: strictInput({
+        show_uuid: showUuidArg,
+        by: z
+          .enum(["country", "region"])
+          .optional()
+          .default("country")
+          .describe("Aggregate by country code or by region (state/province) name."),
+        start: z
+          .string()
+          .optional()
+          .describe("Start of the window (inclusive): a UTC date (2026-05-01), a UTC datetime ending in Z (2026-05-01T00:00:00Z), or a relative time (-7d, -24h). If omitted, defaults to window_days ago."),
+        end: z
+          .string()
+          .optional()
+          .describe("End of the window (exclusive), same formats as start. Defaults to now."),
+        window_days: positiveInt("window_days")
+          .optional()
+          .default(90)
+          .describe("When start is omitted, count this many days back from now (default 90). Ignored if start is set."),
+        limit: positiveInt("limit")
+          .optional()
+          .default(10)
+          .describe("Max countries/regions to return, ranked (default 10)."),
+        max_records: positiveInt("max_records")
+          .optional()
+          .default(OP3_MAX_PAGE_SIZE)
+          .describe(`Max download records to read (default ${OP3_MAX_PAGE_SIZE}, one OP3 request; cap ${MAX_GEO_RECORDS}, five requests). Raise it when the response has complete: false.`),
+      }),
+      annotations: readOnly("Top listener countries"),
     },
-    readOnly("Top listener countries"),
     async ({ show_uuid, by, start, end, window_days, limit, max_records }) => {
       const cap = Math.min(Math.max(100, max_records), MAX_GEO_RECORDS);
       // OP3 returns records ascending by time. Without a start, a capped
@@ -306,26 +322,29 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
 
   // --- Raw downloads time-series ---
 
-  server.tool(
+  server.registerTool(
     "op3_downloads_timeseries",
-    "Fetch raw download records for a show from OP3 over a date range. Returns individual download events (time, country, app, device). This is the low-level feed behind the other tools. Use it when you need to filter by episode or a specific date window. OP3 returns records oldest first, so without start you get the show's earliest downloads; pass start for recent ones. Keep limit low (records are verbose). For totals or geography summaries, prefer op3_show_downloads / op3_top_countries.",
     {
-      show_uuid: showUuidArg,
-      start: z
-        .string()
-        .optional()
-        .describe("Start time (inclusive): a UTC date (2026-06-01), a UTC datetime ending in Z (2026-06-01T00:00:00Z), or a relative time (-7d, -24h). Without it, records start from the show's first OP3 download."),
-      end: z.string().optional().describe("End time (exclusive), same formats as start."),
-      episode_id: z
-        .string()
-        .optional()
-        .describe("Filter to a single episode by its OP3 episode id (the `id` field from op3_get_show with include_episodes)."),
-      limit: positiveInt("limit")
-        .optional()
-        .default(20)
-        .describe("Max records to return (default 20, cap 200). Records are verbose; keep this small."),
+      description:
+        "Fetch raw download records for a show from OP3 over a date range. Returns individual download events (time, country, app, device). This is the low-level feed behind the other tools. Use it when you need to filter by episode or a specific date window. OP3 returns records oldest first, so without start you get the show's earliest downloads; pass start for recent ones. Keep limit low (records are verbose). For totals or geography summaries, prefer op3_show_downloads / op3_top_countries.",
+      inputSchema: strictInput({
+        show_uuid: showUuidArg,
+        start: z
+          .string()
+          .optional()
+          .describe("Start time (inclusive): a UTC date (2026-06-01), a UTC datetime ending in Z (2026-06-01T00:00:00Z), or a relative time (-7d, -24h). Without it, records start from the show's first OP3 download."),
+        end: z.string().optional().describe("End time (exclusive), same formats as start."),
+        episode_id: z
+          .string()
+          .optional()
+          .describe("Filter to a single episode by its OP3 episode id (the `id` field from op3_get_show with include_episodes)."),
+        limit: positiveInt("limit")
+          .optional()
+          .default(20)
+          .describe("Max records to return (default 20, cap 200). Records are verbose; keep this small."),
+      }),
+      annotations: readOnly("Raw download records"),
     },
-    readOnly("Raw download records"),
     async ({ show_uuid, start, end, episode_id, limit }) => {
       const cappedLimit = Math.min(Math.max(1, limit), 200);
       const data = await client.getDownloads({
