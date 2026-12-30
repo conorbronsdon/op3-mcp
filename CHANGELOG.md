@@ -2,6 +2,12 @@
 
 User-visible changes to `@conorbronsdon/op3-mcp`. Versions before 0.4.0 are listed on the [GitHub releases page](https://github.com/conorbronsdon/op3-mcp/releases).
 
+## Unreleased
+
+### Fixed
+
+- `op3_top_countries` with `by: "region"` no longer adds together regions that share a name in different countries, such as Punjab in India and in Pakistan. Each region now comes with its `countryCode`.
+
 ## 0.4.0
 
 ### Added

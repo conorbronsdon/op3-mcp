@@ -39,27 +39,35 @@ export function rankCounts(
 /**
  * Aggregate raw download records by a geography field into a ranked list.
  * OP3 has no native top-countries query, so this counts records client-side.
+ * Region names repeat across countries (Punjab is in India and Pakistan), so
+ * regions are counted per country and each result names its country.
  */
 export function aggregateBy(
   records: DownloadRecord[],
   field: keyof DownloadRecord,
   limit: number,
-): { ranked: { value: string; downloads: number; sharePct: number }[]; counted: number } {
-  const counts: Record<string, number> = {};
+): {
+  ranked: { value: string; countryCode?: string; downloads: number; sharePct: number }[];
+  counted: number;
+} {
+  const groups = new Map<string, { value: string; countryCode?: string; downloads: number }>();
   let counted = 0;
   for (const r of records) {
-    const key = r[field];
-    if (!key) continue;
-    counts[key] = (counts[key] || 0) + 1;
+    const value = r[field];
+    if (!value) continue;
+    const country = field === "regionName" ? { countryCode: r.countryCode } : {};
+    const key = JSON.stringify([value, country]);
+    const group = groups.get(key) ?? { value, ...country, downloads: 0 };
+    group.downloads++;
+    groups.set(key, group);
     counted++;
   }
-  const ranked = Object.entries(counts)
-    .sort((a, b) => b[1] - a[1])
+  const ranked = [...groups.values()]
+    .sort((a, b) => b.downloads - a.downloads)
     .slice(0, limit)
-    .map(([value, downloads]) => ({
-      value,
-      downloads,
-      sharePct: counted > 0 ? Math.round((downloads / counted) * 1000) / 10 : 0,
+    .map((group) => ({
+      ...group,
+      sharePct: Math.round((group.downloads / counted) * 1000) / 10,
     }));
   return { ranked, counted };
 }

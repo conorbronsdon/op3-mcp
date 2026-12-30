@@ -53,6 +53,26 @@ describe("aggregateBy", () => {
     expect(ranked[1]).toEqual({ value: "GB", downloads: 1, sharePct: 33.3 });
   });
 
+  it("keeps regions that share a name in different countries apart", () => {
+    const { ranked, counted } = aggregateBy(
+      [
+        { regionName: "Capital Region", countryCode: "DK" },
+        { regionName: "Capital Region", countryCode: "IS" },
+        { regionName: "Capital Region", countryCode: "DK" },
+        { regionName: "Nowhere" },
+        { countryCode: "US" },
+      ],
+      "regionName",
+      10,
+    );
+    expect(counted).toBe(4);
+    expect(ranked).toEqual([
+      { value: "Capital Region", countryCode: "DK", downloads: 2, sharePct: 50 },
+      { value: "Capital Region", countryCode: "IS", downloads: 1, sharePct: 25 },
+      { value: "Nowhere", countryCode: undefined, downloads: 1, sharePct: 25 },
+    ]);
+  });
+
   it("respects the limit", () => {
     const { ranked } = aggregateBy(records, "countryCode", 1);
     expect(ranked).toHaveLength(1);
