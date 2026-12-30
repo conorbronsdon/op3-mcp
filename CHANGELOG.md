@@ -6,6 +6,8 @@ User-visible changes to `@conorbronsdon/op3-mcp`. Versions before 0.4.0 are list
 
 ### Fixed
 
+- `op3_top_countries` with `by: "region"` no longer adds together regions that share a name in different countries, such as Punjab in India and in Pakistan. Each region now comes with its `countryCode`.
+
 - `op3_top_countries` no longer presents a capped read as the whole window. OP3 returns records oldest first, so on a busy show the default "last 90 days" could hold only the first week. The response now has `complete`, and when it is `false`, a `counted` date range and a note that the numbers are partial. `sampleHitCap` is now read from OP3's continuation token, so it is no longer `true` when the window holds exactly `max_records` downloads.
 
 - Every tool now rejects an argument it does not have, before any request, with an error that names it and lists the valid ones. Before, a mistyped filter was silently ignored and the answer looked filtered. `tools/list` advertises `additionalProperties: false`. A client that sends extra arguments will now get an error.
