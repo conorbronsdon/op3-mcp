@@ -188,11 +188,12 @@ describe("OP3Client.collectDownloadRecords", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const client = new OP3Client("tok");
-    const records = await client.collectDownloadRecords({
+    const { records, truncated } = await client.collectDownloadRecords({
       showUuid: "x",
       cap: 10,
     });
     expect(records).toHaveLength(3);
+    expect(truncated).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -209,11 +210,35 @@ describe("OP3Client.collectDownloadRecords", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const client = new OP3Client("tok");
-    const records = await client.collectDownloadRecords({
+    const { records, truncated } = await client.collectDownloadRecords({
       showUuid: "x",
       cap: 2,
     });
     expect(records).toHaveLength(2);
+    expect(truncated).toBe(true);
+  });
+
+  it("never asks OP3 for more than 20000 rows, or more than the cap has left", async () => {
+    const limits: string[] = [];
+    const page = (n: number) =>
+      new Response(JSON.stringify({ rows: Array(n).fill({}), continuationToken: "more" }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const limit = new URL(url).searchParams.get("limit")!;
+        limits.push(limit);
+        return page(Number(limit));
+      }),
+    );
+    const { records } = await new OP3Client("tok").collectDownloadRecords({ showUuid: "x", cap: 45000 });
+    expect(limits).toEqual(["20000", "20000", "5000"]);
+    expect(records).toHaveLength(45000);
+  });
+
+  it("reports truncation when a page is empty but OP3 says there is more", async () => {
+    vi.stubGlobal("fetch", mockFetch(200, { rows: [], continuationToken: "more" }));
+    const { truncated } = await new OP3Client("tok").collectDownloadRecords({ showUuid: "x", cap: 10 });
+    expect(truncated).toBe(true);
   });
 });
 

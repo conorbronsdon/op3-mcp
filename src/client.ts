@@ -15,6 +15,9 @@ import type {
 const BASE_URL = "https://op3.dev/api/1";
 const VERSION = "0.4.0";
 
+/** Largest `limit` OP3 accepts on /downloads; anything higher is an HTTP 400. */
+export const OP3_MAX_PAGE_SIZE = 20000;
+
 /**
  * Path segment for GET /shows/{id}. OP3 routes a feed URL only as urlsafe
  * base64 matching `[0-9a-zA-Z_-]{15,}=*`, with the `=` padding literal in the
@@ -163,6 +166,10 @@ export class OP3Client {
    * Page through download records up to `cap`, following continuationToken.
    * Country/region breakdowns are not a native OP3 query, so we aggregate
    * from the raw records here.
+   *
+   * Records arrive oldest first, so a truncated result holds the start of the
+   * window, not a cross-section of it. `truncated` comes from OP3's
+   * continuation token: true means OP3 reported more records than are returned.
    */
   async collectDownloadRecords(args: {
     showUuid: string;
@@ -170,10 +177,9 @@ export class OP3Client {
     end?: string;
     episodeId?: string;
     cap: number;
-  }): Promise<DownloadRecord[]> {
+  }): Promise<{ records: DownloadRecord[]; truncated: boolean }> {
     const records: DownloadRecord[] = [];
     let token: string | undefined;
-    const pageSize = Math.min(args.cap, 20000);
 
     do {
       const page = await this.request<DownloadsResponse>(
@@ -183,7 +189,7 @@ export class OP3Client {
           start: args.start,
           end: args.end,
           episodeId: args.episodeId,
-          limit: pageSize,
+          limit: Math.min(args.cap - records.length, OP3_MAX_PAGE_SIZE),
           continuationToken: token,
         },
       );
@@ -192,6 +198,9 @@ export class OP3Client {
       if (!page.rows || page.rows.length === 0) break;
     } while (token && records.length < args.cap);
 
-    return records.slice(0, args.cap);
+    return {
+      records: records.slice(0, args.cap),
+      truncated: Boolean(token) || records.length > args.cap,
+    };
   }
 }
