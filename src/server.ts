@@ -235,7 +235,7 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
         .enum(["country", "region"])
         .optional()
         .default("country")
-        .describe("Aggregate by country code or by region (state/province) name."),
+        .describe("Aggregate by country code or by region (state/province) name. Each region comes with its countryCode, since names repeat across countries."),
       start: z
         .string()
         .optional()
