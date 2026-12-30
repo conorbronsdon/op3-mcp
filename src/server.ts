@@ -1,8 +1,11 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { OP3Client } from "./client.js";
+import { OP3Client, OP3_MAX_PAGE_SIZE } from "./client.js";
 import { aggregateBy, rankCounts, stripNulls } from "./shape.js";
 import type { ShowDownloadCount } from "./types.js";
+
+/** Most records op3_top_countries will read: five full OP3 pages. */
+const MAX_GEO_RECORDS = 5 * OP3_MAX_PAGE_SIZE;
 
 const json = (data: unknown) => ({
   content: [{ type: "text" as const, text: JSON.stringify(stripNulls(data), null, 2) }],
@@ -100,7 +103,7 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
 
   server.tool(
     "op3_show_downloads",
-    "Get a show's recent download summary from OP3: monthly downloads, a week-by-week breakdown, and the average weekly downloads. Use this for 'how many downloads does my show get' questions. Needs a show UUID (from op3_get_show).",
+    "Get a show's recent download summary from OP3: downloads in the trailing 30 days (monthlyDownloads, not a calendar month), a breakdown of the last four weeks (oldest week first), and the average weekly downloads. Use this for 'how many downloads does my show get' questions. Needs a show UUID (from op3_get_show).",
     {
       show_uuid: showUuidArg,
     },
@@ -161,7 +164,7 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
 
   server.tool(
     "op3_episode_downloads",
-    "Get per-episode download counts for a show from OP3: for each recent episode, downloads in the first 1/3/7/30 days after publish and all-time. Good for comparing how episodes perform. Needs a show UUID. Use limit to cap how many episodes come back.",
+    "Get per-episode download counts for a show from OP3: for each recent episode, downloads in the first 1/3/7/30 days after publish and all-time. Good for comparing how episodes perform. OP3 returns only recent episodes (published around windowStart or later), so totalEpisodes and sort_by cover those, not the whole back catalog. Needs a show UUID. Use limit to cap how many episodes come back.",
     {
       show_uuid: showUuidArg,
       limit: positiveInt("limit")
@@ -228,7 +231,7 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
 
   server.tool(
     "op3_top_countries",
-    "Get the top listener countries (or regions) for a show. NOTE: OP3 has no native geography query, so this counts raw download records and aggregates by country client-side. It is a representative sample, not an exact lifetime total. OP3 returns raw records oldest-first, so to keep the sample recent this tool defaults to the last `window_days` days (90) when you do not pass an explicit start. Each result has a download count and percent share. Needs a show UUID. Keep max_records modest to stay fast and within rate limits.",
+    "Get the top listener countries (or regions) for a show. OP3 has no geography query, so this counts raw download records by country, oldest first, over the last `window_days` days (90) unless you pass start. Each result has a download count and percent share. Check `complete` in the response: true means every download in the window was counted; false means max_records ran out and the numbers cover only the dates in `counted`, not the whole window. Report those dates, or raise max_records or shorten the window. Needs a show UUID.",
     {
       show_uuid: showUuidArg,
       by: z
@@ -239,29 +242,29 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
       start: z
         .string()
         .optional()
-        .describe("Start of the window, ISO date or datetime (e.g. 2026-05-01). If omitted, defaults to window_days ago. OP3 records are oldest-first, so without a start the sample would otherwise be the show's oldest records, not recent ones."),
+        .describe("Start of the window (inclusive): a UTC date (2026-05-01), a UTC datetime ending in Z (2026-05-01T00:00:00Z), or a relative time (-7d, -24h). If omitted, defaults to window_days ago."),
       end: z
         .string()
         .optional()
-        .describe("End of the window, ISO date or datetime. Defaults to now."),
+        .describe("End of the window (exclusive), same formats as start. Defaults to now."),
       window_days: positiveInt("window_days")
         .optional()
         .default(90)
-        .describe("When start is omitted, sample this many days back from now (default 90). Ignored if start is set."),
+        .describe("When start is omitted, count this many days back from now (default 90). Ignored if start is set."),
       limit: positiveInt("limit")
         .optional()
         .default(10)
         .describe("Max countries/regions to return, ranked (default 10)."),
       max_records: positiveInt("max_records")
         .optional()
-        .default(5000)
-        .describe("How many download records to sample for the aggregation (default 5000, cap 20000). Higher is more accurate but slower."),
+        .default(OP3_MAX_PAGE_SIZE)
+        .describe(`Max download records to read (default ${OP3_MAX_PAGE_SIZE}, one OP3 request; cap ${MAX_GEO_RECORDS}, five requests). Raise it when the response has complete: false.`),
     },
     readOnly("Top listener countries"),
     async ({ show_uuid, by, start, end, window_days, limit, max_records }) => {
-      const cap = Math.min(Math.max(100, max_records ?? 5000), 20000);
-      // OP3 returns records ascending by time. Without a start, a sample would
-      // be the show's *oldest* downloads, which misrepresents current geography.
+      const cap = Math.min(Math.max(100, max_records), MAX_GEO_RECORDS);
+      // OP3 returns records ascending by time. Without a start, a capped
+      // read would be the show's *oldest* downloads, which misrepresents current geography.
       // Default to a recent window so "top countries" means recent listeners.
       const windowDays = Math.max(1, window_days ?? 90);
       const effectiveStart =
@@ -269,7 +272,7 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
         new Date(Date.now() - windowDays * 86400000)
           .toISOString()
           .slice(0, 10);
-      const records = await client.collectDownloadRecords({
+      const { records, truncated } = await client.collectDownloadRecords({
         showUuid: show_uuid,
         start: effectiveStart,
         end,
@@ -280,11 +283,22 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
       return json({
         showUuid: show_uuid,
         aggregatedBy: by,
-        note: "Computed from a sample of raw OP3 download records, not an exact total. Records are sampled oldest-first within the window below.",
+        complete: !truncated,
+        note: truncated
+          ? `PARTIAL: the window has more downloads than were read. These counts and shares cover only its oldest ${records.length} downloads (see counted), not the whole window. ${
+              cap < MAX_GEO_RECORDS
+                ? `Raise max_records (up to ${MAX_GEO_RECORDS}) or shorten the window`
+                : "Shorten the window"
+            } to count all of it.`
+          : "Every download OP3 has for the window was counted (bots excluded). Shares are of downloads with a known location.",
+        window: { start: effectiveStart, end: end || "now" },
+        // The dates the numbers really cover, which is not the window when partial.
+        counted: truncated
+          ? { from: records[0]?.time, to: records[records.length - 1]?.time }
+          : undefined,
         recordsSampled: records.length,
         recordsWithGeo: counted,
-        sampleHitCap: records.length >= cap,
-        window: { start: effectiveStart, end: end || "now" },
+        sampleHitCap: truncated,
         results: ranked,
       });
     },
@@ -300,8 +314,8 @@ export function createServer(client: OP3Client, options: CreateServerOptions = {
       start: z
         .string()
         .optional()
-        .describe("Start time, ISO date or datetime (e.g. 2026-06-01 or 2026-06-01T00:00:00Z). Without it, records start from the show's first OP3 download."),
-      end: z.string().optional().describe("End time, ISO date or datetime."),
+        .describe("Start time (inclusive): a UTC date (2026-06-01), a UTC datetime ending in Z (2026-06-01T00:00:00Z), or a relative time (-7d, -24h). Without it, records start from the show's first OP3 download."),
+      end: z.string().optional().describe("End time (exclusive), same formats as start."),
       episode_id: z
         .string()
         .optional()

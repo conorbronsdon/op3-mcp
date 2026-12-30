@@ -184,6 +184,79 @@ describe("op3_top_countries tool", () => {
     });
     expect(out.sampleHitCap).toBe(true);
   });
+
+  /** OP3 with one download an hour from the requested start, honoring limit and the token. */
+  function stubHourlyDownloads(total: number) {
+    const calls: URL[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (raw: string) => {
+        const url = new URL(raw);
+        calls.push(url);
+        const from = Number(url.searchParams.get("continuationToken") ?? 0);
+        const to = Math.min(total, from + Number(url.searchParams.get("limit")));
+        const t0 = Date.parse(url.searchParams.get("start")!);
+        const rows = Array.from({ length: to - from }, (_, i) => ({
+          time: new Date(t0 + (from + i) * 3600000).toISOString(),
+          countryCode: "US",
+        }));
+        return new Response(
+          JSON.stringify({ rows, continuationToken: to < total ? String(to) : undefined }),
+        );
+      }),
+    );
+    return calls;
+  }
+  const geo = (args: Record<string, unknown>) =>
+    callTool(createServer(new OP3Client("tok")), "op3_top_countries", {
+      show_uuid: "a18389b8a52d4112a782b32f40f73df6",
+      start: "2026-05-01",
+      ...args,
+    });
+
+  it("says a capped read is partial and which dates it covers", async () => {
+    stubHourlyDownloads(500);
+    const out = await geo({ max_records: 100 });
+    expect(out.complete).toBe(false);
+    expect(out.counted).toEqual({
+      from: "2026-05-01T00:00:00.000Z",
+      to: "2026-05-05T03:00:00.000Z",
+    });
+    expect(out.note).toMatch(/^PARTIAL: .*oldest 100 downloads.*Raise max_records \(up to 100000\)/);
+  });
+
+  it("reports a window that exactly fills max_records as complete", async () => {
+    stubHourlyDownloads(100);
+    const out = await geo({ max_records: 100 });
+    expect(out.complete).toBe(true);
+    expect(out.sampleHitCap).toBe(false);
+    expect(out.counted).toBeUndefined();
+    expect(out.note).toMatch(/^Every download/);
+  });
+
+  it("reads a full OP3 page by default, in one request", async () => {
+    const calls = stubHourlyDownloads(12000);
+    const out = await geo({});
+    expect(calls).toHaveLength(1);
+    expect(out.complete).toBe(true);
+    expect(out.results[0].downloads).toBe(12000);
+  });
+
+  it("pages past 20000 records when asked, and stops at 100000", async () => {
+    let calls = stubHourlyDownloads(30000);
+    const all = await geo({ max_records: 50000 });
+    expect(calls).toHaveLength(2);
+    expect(all.complete).toBe(true);
+    expect(all.recordsSampled).toBe(30000);
+
+    calls = stubHourlyDownloads(150000);
+    const capped = await geo({ max_records: 999999 });
+    expect(calls).toHaveLength(5);
+    expect(capped.recordsSampled).toBe(100000);
+    // Raising max_records cannot help here, so the note must not suggest it.
+    expect(capped.note).toMatch(/Shorten the window to count all of it/);
+    expect(capped.note).not.toMatch(/Raise max_records/);
+  });
 });
 
 describe("op3_downloads_timeseries tool", () => {

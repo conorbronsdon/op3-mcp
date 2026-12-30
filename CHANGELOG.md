@@ -2,6 +2,17 @@
 
 User-visible changes to `@conorbronsdon/op3-mcp`. Versions before 0.4.0 are listed on the [GitHub releases page](https://github.com/conorbronsdon/op3-mcp/releases).
 
+## Unreleased
+
+### Fixed
+
+- `op3_top_countries` no longer presents a capped read as the whole window. OP3 returns records oldest first, so on a busy show the default "last 90 days" could hold only the first week. The response now has `complete`, and when it is `false`, a `counted` date range and a note that the numbers are partial. `sampleHitCap` is now read from OP3's continuation token, so it is no longer `true` when the window holds exactly `max_records` downloads.
+
+### Changed
+
+- `op3_top_countries` reads up to 20,000 records by default (was 5,000). That is still one OP3 request. `max_records` now goes up to 100,000 (was 20,000), five requests.
+- Tool descriptions give the date formats OP3 accepts, and say that `monthlyDownloads` is the trailing 30 days and that `op3_episode_downloads` covers recent episodes only.
+
 ## 0.4.0
 
 ### Added

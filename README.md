@@ -54,7 +54,7 @@ The agent calls `op3_get_show`, `op3_show_downloads` and `op3_top_apps`. Passing
 | Tool | What it returns | OP3 endpoint |
 |------|-----------------|--------------|
 | `op3_get_show` | Show UUID, title, podcast GUID, stats page URL, optional episode list. Takes a feed URL, podcast:guid or show UUID | `GET /shows/{showUuidOrPodcastGuidOrFeedUrlBase64}` |
-| `op3_show_downloads` | Monthly downloads, weekly breakdown, weekly average | `GET /queries/show-download-counts` |
+| `op3_show_downloads` | Downloads in the last 30 days, weekly breakdown, weekly average | `GET /queries/show-download-counts` |
 | `op3_episode_downloads` | Per-episode downloads at 1/3/7/30 days and all-time | `GET /queries/episode-download-counts` |
 | `op3_top_apps` | Top apps/players by download share, last 3 calendar months | `GET /queries/top-apps-for-show` |
 | `op3_top_countries` | Top listener countries or regions (computed from raw records) | `GET /downloads/show/{showUuid}` |
@@ -69,7 +69,7 @@ List tools cap their output and default the cap low to keep responses small. Age
 | `op3_get_show` | `episode_limit` (only with `include_episodes: true`) | 10 | none |
 | `op3_episode_downloads` | `limit` | 10 | none |
 | `op3_top_apps` | `limit` | 10 | none |
-| `op3_top_countries` | `limit` (results), `max_records` (records sampled) | 10, 5000 | none, 20000 |
+| `op3_top_countries` | `limit` (results), `max_records` (records read, not returned) | 10, 20000 | none, 100000 |
 | `op3_downloads_timeseries` | `limit` | 20 | 200 |
 
 ## Setup
@@ -141,7 +141,7 @@ Other MCP clients that launch stdio servers take the same command (`npx -y @cono
 
 ### 4. Verify
 
-Ask your assistant: "Look up my show on OP3" with your feed URL, then "How many downloads did it get last month?"
+Ask your assistant: "Look up my show on OP3" with your feed URL, then "How many downloads did it get in the last 30 days?"
 
 ## Agent feedback (opt-in)
 
@@ -159,8 +159,9 @@ OP3 only has data once downloads route through its prefix. To start:
 
 Read these so you know what the numbers mean.
 
-- **Geography is a computed sample, not an exact total.** OP3 has no country-level aggregate endpoint. `op3_top_countries` pulls raw download records and counts them by country on the client side. The result is representative, not a precise lifetime figure. OP3 returns raw records oldest-first, so the tool defaults to the **last 90 days** (`window_days`) when you do not pass an explicit `start` — otherwise the sample would be the show's *oldest* downloads, not recent listeners. Within the window, records are still sampled oldest-first, so on a high-volume show a `max_records` sample skews toward the start of the window; the response includes `sampleHitCap` so you can tell when the window held more records than were sampled. Raise `max_records` (cap 20000) for a larger, more representative sample at the cost of speed and rate-limit headroom.
+- **Geography is counted from raw records, and can be partial.** OP3 has no country-level aggregate endpoint, so `op3_top_countries` reads raw download records and counts them. The window is the last 90 days (`window_days`) unless you pass `start`. If it holds no more than `max_records` downloads (default 20000), the response has `complete: true` and the counts are exact for that window. Otherwise it has `complete: false`, and because OP3 returns records oldest first, the numbers cover only the start of the window; `counted.from` and `counted.to` give the dates. Raise `max_records` (cap 100000, five OP3 requests) or shorten the window to count all of it. A show with 70,000 downloads a month needs `window_days: 30` and `max_records: 100000`.
 - **No device breakdown tool.** OP3's raw records include a `deviceType` and `deviceName`, but there is no aggregate device query. You can see per-record device info via `op3_downloads_timeseries`. App share is available and exposed through `op3_top_apps`.
+- **Dates are UTC.** `start` and `end` take a date (`2026-06-01`), a datetime ending in `Z` (`2026-06-01T00:00:00Z`) or a relative time (`-7d`, `-24h`). OP3 rejects a datetime without the `Z` or with a UTC offset.
 - **Raw records come back oldest first.** `op3_downloads_timeseries` without a `start` returns the show's earliest OP3 downloads. Pass `start` to see recent ones.
 - **Episode counts cover recent episodes only.** `op3_episode_downloads` returns the episodes OP3 includes in its current query window (`windowStart` to `windowEnd` in the response), not the whole back catalog. Columns such as `downloads30` appear only once an episode is old enough to have them.
 - **Show UUIDs are case-insensitive here.** OP3 rejects uppercase UUIDs, so the server lowercases them before sending.
